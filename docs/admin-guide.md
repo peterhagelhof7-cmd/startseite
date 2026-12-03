@@ -60,8 +60,9 @@ steht der vorherige Scan desselben Ordners schon bereit.
 In dieselbe Freigabe (beliebige Ordner, z. B. `Syslog\Kunde1\`) können Logs von rsyslog gelegt werden:
 `*.log` und die rotierten `*.log-JJJJMMTT.gz` (logrotate mit `dateext`), auch `*.log.1` / `*.log.1.gz`.
 Sie erscheinen im Ordner unter **Syslog-Dateien** und öffnen sich im Viewer (Suche, Host/Programm/Stufe,
-neueste oben, „live“ für die aktuelle Datei). Die Datei muss für alle lesbar sein – über die SMB-Freigabe
-abgelegte Dateien sind das automatisch. Andere Dateien (z. B. `messages` ohne `.log`) werden nicht angezeigt;
+neueste oben, „live“ für die aktuelle Datei). Lesbar sein muss die Datei für den Benutzer `startseite`:
+über die SMB-Freigabe abgelegte Dateien gehören ihm; Dateien, die rsyslog direkt im Container schreibt
+(Debian-Standard `root:adm 0640`), liest er über die Gruppe `adm`, in die ihn der Installer ab 0.8.1 aufnimmt. Andere Dateien (z. B. `messages` ohne `.log`) werden nicht angezeigt;
 dann in der rsyslog-/logrotate-Konfiguration auf `.log` enden lassen.
 
 Empfohlenes Zeilenformat ist das rsyslog-Standardformat mit Jahr (`RSYSLOG_FileFormat`, ISO-Zeit); beim
@@ -135,7 +136,7 @@ sie die selbst mit ⇩ in ihrer Gruppe „Eigene Links“.
 | Windows: Freigabe „nicht gefunden“ | Gast-Zugriff blockiert → mit Benutzer `scan` anmelden |
 | Scan wird nicht angezeigt / Fehler | Datei muss nmap-XML sein (`-oX`); abgebrochene Scans werden als „unvollständig“ gezeigt |
 | Syslog-Datei fehlt in der Liste | Name muss auf `.log` enden bzw. `.log…gz` sein (z. B. `fw.log-20261201.gz`) |
-| Syslog: „Keine Leserechte“ | Datei wurde nicht über die Freigabe abgelegt → `chmod o+r` bzw. rsyslog `$FileCreateMode 0644` |
+| Syslog: „Keine Leserechte“ | Der Dienst läuft als `startseite` und ist ab 0.8.1 in der Gruppe `adm` (Debian-Standard von rsyslog/logrotate: `root:adm 0640`). Andere Gruppe/Rechte → `ls -l` prüfen; rsyslog `fileGroup="adm"` bzw. logrotate `create 0640 root adm`, oder `chmod o+r` |
 | Syslog: Hinweis „nur die ersten/letzten 256 MB“ | Datei zu groß – rsyslog/logrotate öfter rotieren lassen |
 | Automatischer Scan mit Fehler | Meldung steht in der Liste; Details: `journalctl -u startseite-scan -n 50` |
 | Seite reagiert nicht | `systemctl status startseite nginx` und `journalctl -u startseite -n 50` |

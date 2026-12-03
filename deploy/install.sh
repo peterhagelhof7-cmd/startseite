@@ -33,6 +33,9 @@ apt-get -y -q install --no-install-recommends python3 python3-fastapi python3-uv
 
 echo "== Benutzer und Verzeichnisse"
 id startseite >/dev/null 2>&1 || useradd --system --home-dir /var/lib/startseite --shell /usr/sbin/nologin startseite
+# Gruppe adm: rsyslog/logrotate legen Logs unter Debian als root:adm 0640 an – sonst kann der Syslog-Viewer
+# direkt von rsyslog in /srv/nmap geschriebene Dateien nicht lesen (wirkt nach dem Neustart unten)
+getent group adm >/dev/null && usermod -aG adm startseite
 install -d -o startseite -g startseite -m 0750 /var/lib/startseite
 install -d -o startseite -g startseite -m 2775 /srv/nmap
 install -d -o startseite -g startseite -m 0750 /var/lib/startseite/scan-requests
