@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Projekte – Startseite{% endblock %}
+{% block topright %}
+{% if editing %}
+<button class="btn primary" type="button" data-act="logout">Fertig</button>
+{% else %}
+<button class="btn" type="button" data-act="login">Bearbeiten</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="toolbar">
+  <input id="psearch" class="filter" type="search" placeholder="Projekte durchsuchen …   ( / )" autocomplete="off" aria-label="Projekte durchsuchen">
+  {% if editing %}<button class="btn primary" type="button" data-act="add">+ Projekt</button>{% endif %}
+  <button class="btn" type="button" data-act="reset" id="preset" hidden>Filter zurücksetzen</button>
+  <span id="pcount" class="muted small"></span>
+  <a class="btn" href="/projekte.csv" style="margin-left:auto" title="Alle Projekte als CSV (Excel)">CSV-Export</a>
+</div>
+{% if not editing %}<p class="hint">Zum Anlegen und Ändern oben rechts auf „Bearbeiten“ klicken.</p>{% endif %}
+
+<div class="tablewrap">
+<table class="list projects" id="ptable">
+  <thead>
+    <tr>
+      <th class="sortable" data-col="kunde">Kunde</th>
+      <th class="sortable" data-col="projekt">Projekt</th>
+      <th class="sortable" data-col="zugewiesen">Zugewiesen</th>
+      <th class="sortable" data-col="datum" aria-sort="descending">Datum</th>
+      <th class="sortable" data-col="status">Status</th>
+      {% if editing %}<th></th>{% endif %}
+    </tr>
+    <tr class="colfilter">
+      <th><input data-f="kunde" list="dl-kunden" placeholder="filtern …" aria-label="Kunde filtern" autocomplete="off"></th>
+      <th><input data-f="projekt" placeholder="filtern …" aria-label="Projekt filtern" autocomplete="off"></th>
+      <th><input data-f="zugewiesen" list="dl-zugewiesen" placeholder="filtern …" aria-label="Zugewiesen filtern" autocomplete="off"></th>
+      <th class="dates"><input data-f="von" type="date" aria-label="Datum ab" title="ab"><input data-f="bis" type="date" aria-label="Datum bis" title="bis"></th>
+      <th><select data-f="status" aria-label="Status filtern">
+        <option value="">alle</option>
+        <option value="!done">nicht erledigt</option>
+        {% for s in statuses %}<option value="={{ s }}">{{ s }}</option>{% endfor %}
+        <option value="=">ohne Status</option>
+      </select></th>
+      {% if editing %}<th></th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for r in rows %}
+  <tr class="prow" data-id="{{ r.id }}" data-kunde="{{ r.kunde }}" data-projekt="{{ r.projekt }}" data-zugewiesen="{{ r.zugewiesen }}" data-datum="{{ r.datum }}" data-status="{{ r.status }}">
+    <td>{{ r.kunde }}</td>
+    <td class="pname">{{ r.projekt }}</td>
+    <td>{{ r.zugewiesen }}</td>
+    <td class="nowrap">{% if r.datum %}{{ r.datum[8:10] }}.{{ r.datum[5:7] }}.{{ r.datum[0:4] }}{% endif %}</td>
+    <td>{% if r.status %}<span class="pst {{ r.status|statuscls }}">{{ r.status }}</span>{% endif %}</td>
+    {% if editing %}<td class="nowrap tools">
+      <button class="icon" type="button" data-act="edit" title="Bearbeiten">✎</button>
+      <button class="icon" type="button" data-act="copy" title="Als Vorlage für ein neues Projekt">⧉</button>
+      <button class="icon danger" type="button" data-act="delete" title="Löschen">✕</button>
+    </td>{% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p id="pnone" class="empty" {% if rows %}hidden{% endif %}>{% if rows %}Kein Projekt passt zu Suche und Filter.{% else %}Noch keine Projekte.{% endif %}</p>
+
+<datalist id="dl-kunden">{% for k in kunden %}<option value="{{ k }}">{% endfor %}</datalist>
+<datalist id="dl-zugewiesen">{% for k in zugewiesen %}<option value="{{ k }}">{% endfor %}</datalist>
+<datalist id="dl-status">{% for s in statuses %}<option value="{{ s }}">{% endfor %}</datalist>
+
+<dialog id="dlg-login" class="dlg">
+  <form method="dialog">
+    <h3>Bearbeiten</h3>
+    {% if has_pw %}
+    <label>Passwort <input type="password" name="password" autocomplete="current-password" required></label>
+    <p class="err" hidden></p>
+    <div class="actions"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn primary" value="ok">Anmelden</button></div>
+    {% else %}
+    <p>Es ist noch kein Bearbeiten-Passwort gesetzt. Auf dem Server einmalig ausführen:</p>
+    <pre>sudo startseite-passwort</pre>
+    <div class="actions"><button class="btn" type="button" data-close>Schließen</button></div>
+    {% endif %}
+  </form>
+</dialog>
+
+<dialog id="dlg-project" class="dlg">
+  <form method="dialog">
+    <h3>Projekt</h3>
+    <label>Kunde <input name="kunde" maxlength="100" required list="dl-kunden" autocomplete="off"></label>
+    <label>Projekt <input name="projekt" maxlength="200" required autocomplete="off"></label>
+    <label>Zugewiesen <input name="zugewiesen" maxlength="100" list="dl-zugewiesen" autocomplete="off"></label>
+    <div class="row2">
+      <label>Datum <input name="datum" type="date"></label>
+      <label>Status <small>(Auswahl oder eigener Wert)</small><input name="status" maxlength="40" list="dl-status" autocomplete="off"></label>
+    </div>
+    <p class="err" hidden></p>
+    <div class="actions"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn primary" value="ok">Speichern</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-confirm" class="dlg">
+  <form method="dialog">
+    <h3>Projekt löschen?</h3>
+    <p class="msg"></p>
+    <p class="err" hidden></p>
+    <div class="actions"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn danger" value="ok">Löschen</button></div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}<script src="/static/projects.js?v={{ version }}"></script>{% endblock %}

@@ -1,3 +1,3 @@
-"""startseite: Linkseite mit Gruppen und Anzeige von nmap-XML-Scans aus einer SMB-Freigabe."""
+"""startseite: Linkseite mit Gruppen, Projekttracker und Anzeige von nmap-Scans und Syslog-Dateien aus einer SMB-Freigabe."""
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"

@@ -6,8 +6,8 @@
 ![Debian 13](https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-FastAPI-3776AB?logo=python&logoColor=white)
 
-Startseite fürs Team im eigenen Netz: **Links in Gruppen** für alle, **nmap-Scans** aus einer
-SMB-Freigabe übersichtlich im Browser – als schlanker LXC-Container auf Proxmox VE, installiert
+Startseite fürs Team im eigenen Netz: **Links in Gruppen** für alle, ein **Projekttracker**,
+**nmap-Scans** und **Syslog-Dateien** aus einer SMB-Freigabe übersichtlich im Browser – als schlanker LXC-Container auf Proxmox VE, installiert
 mit **einem Befehl**.
 
 ```sh
@@ -27,6 +27,11 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/peterhagelhof7-cmd/start
 - **Eigene Gruppen-Anordnung** und **Farbmarkierung je Gruppe** – persönlich je Besucher, ohne Anmeldung (Cookie)
 - Schnellfilter (`/`), Export/Import als JSON
 
+**Projekttracker**
+- Tabelle mit **Kunde, Projekt, zugewiesen, Datum, Status** – lesen für alle, pflegen mit Passwort
+- **Volltextsuche** über alle Spalten und **Filter je Spalte** (Text, Datumsbereich, Status inkl. „nicht erledigt“)
+- Sortieren per Klick auf die Spaltenköpfe, Filterzustand steht in der Adresse (Link teilbar), CSV-Export
+
 **nmap-Scans**
 - Ablage über die **SMB-Freigabe** `\\<container>\nmap`, Ordnerstruktur frei
 - Aufbereitete **Scan-Ansicht**: Hosts, Ports, Dienste/Versionen, OS, NSE-Skripte, Traceroute – sortier- und filterbar
@@ -35,6 +40,11 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/peterhagelhof7-cmd/start
 - **Automatische Scans**: die startseite scannt selbst – eigenes Netz oder feste Ziele, alle N Stunden, mit „Jetzt scannen“
 - **Housekeeper**: höchstens N Scans je Ordner, die ältesten werden gelöscht
 - Abgebrochene Scans werden angezeigt, XML-Download, Druckansicht
+
+**Syslog**
+- **Syslog-Dateien aus rsyslog** in derselben Ablage: `*.log` und rotierte `*.log-JJJJMMTT.gz` (auch `.log.1`, `.log.1.gz`)
+- Viewer mit Zeit, Host, Programm, Meldung – **Suche** (Wörter, Ausschluss, Phrase), Filter nach **Host**, **Programm**, **Stufe**
+- Neueste oben, Blättern zu älteren Zeilen, **live** neu laden, gz wird beim Lesen entpackt, Download
 
 **Oberfläche & Betrieb**
 - **Datum und Uhrzeit per NTP** in der Kopfleiste – unabhängig von der Uhr des eigenen PCs
@@ -96,6 +106,29 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/peterhagelhof7-cmd/start
   - **Vergleich** zweier Scans: neue/verschwundene Hosts, neu geöffnete/geschlossene Ports, geänderte Dienste
   - Download der Original-XML, Druckansicht
   - abgebrochene Scans (Datei ohne `</nmaprun>`) werden bis zum letzten vollständigen Host angezeigt
+- **Projekttracker** (`/projekte`): eine Tabelle mit Kunde, Projekt, zugewiesen, Datum und Status.
+  Lesen darf jeder, anlegen/ändern/löschen (✎, Doppelklick auf die Zeile, ⧉ = als Vorlage für ein neues
+  Projekt desselben Kunden) nur im Bearbeiten-Modus. Status: Vorschläge *offen, in Arbeit, wartet, erledigt,
+  abgebrochen* oder ein eigener Wert (taucht danach in Vorschlag und Filter auf). Suche über alle Spalten
+  (`/` springt ins Suchfeld), darunter je Spalte ein Filter: Kunde/Projekt/Zugewiesen als Text, Datum von–bis,
+  Status als Auswahl inkl. „nicht erledigt“ (alles außer erledigt/abgebrochen). Spaltenköpfe sortieren.
+  Suche, Filter und Sortierung stehen in der Adresse – so lässt sich eine gefilterte Ansicht als Link
+  weitergeben. **CSV-Export** (Semikolon, öffnet sich in Excel direkt). Gespeichert in derselben SQLite-Datenbank
+  wie die Links.
+- **Syslog-Dateien**: In der Ablage (`\\<container>\nmap`, beliebige Ordner) erkennt die Seite neben den
+  nmap-XML auch Dateien von rsyslog: `*.log` und rotierte Fassungen `*.log-20261201.gz`, `*.log20261201.gz`,
+  `*.log.1`, `*.log.1.gz`. Sie stehen im Ordner unter „Syslog-Dateien“ (gz = rotiert, „aktuell“ = ungepackt).
+  Der Viewer zerlegt die Zeilen (`RSYSLOG_FileFormat` mit ISO-Zeit, `RSYSLOG_TraditionalFileFormat`,
+  RFC 5424, optional mit `<PRI>`) in Zeit, Host, Programm und Meldung; Unbekanntes wird unverändert gezeigt.
+  - Suche: alle Wörter müssen vorkommen, `-wort` schließt aus, `"mehrere Wörter"` als Ganzes
+  - Filter Host und Programm (Auswahl aus der Datei, Klick auf Host/Programm in einer Zeile filtert ebenfalls),
+    Stufe Fehler/Warnung – aus `<PRI>`, wenn die rsyslog-Vorlage sie schreibt, sonst an Stichworten
+    (error, failed, denied, warning, timeout …) erkannt und rot/gelb markiert
+  - 200/1000/5000 Zeilen, neueste oder älteste oben, „Ältere Zeilen“ blättert zurück, „live“ lädt
+    ungepackte Dateien alle 10 s neu; Wechsel zu anderen Log-Dateien des Ordners, Download
+  - gelesen wird bei jedem Aufruf die ganze Datei (gz beim Lesen entpackt), höchstens 256 MB – bei größeren
+    ungepackten Dateien das Ende, bei gz der Anfang (mit Hinweis). Richtwert: 1 Mio. Zeilen ≈ 2–12 s je nach Filter.
+    Latin-1-Zeilen älterer Geräte werden erkannt, beschädigte gz-Dateien bis zur Fehlerstelle angezeigt.
 - **Automatische Scans** (Einstellungen, nur mit Passwort): Scan-Aufträge mit Name, Ziel (leer = eigenes
   Netz des Containers, sonst Netze/IPs/Hostnamen, höchstens /16), Profil, Intervall (1–168 h) und Zielordner
   (Standard `Automatisch/<Name>`). Profile – bewusst keine freien nmap-Optionen:
@@ -108,7 +141,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/peterhagelhof7-cmd/start
   kein Schreibrecht auf die Scans. Ergebnisse erscheinen erst nach Abschluss im Ordner (`JJJJ-MM-TT_HHMM_<ziel>.xml`).
   Ein Auftrag wird nach 3 h abgebrochen. Liste zeigt letzten Lauf (Hosts/Ports, Fehler) und nächsten Termin.
 - **Housekeeper**: „höchstens N Scans je Ordner“ (0 = aus, Standard) – gilt für **alle** Ordner der Freigabe,
-  auch für von Kollegen abgelegte Scans; die ältesten (nach Scan-Datum im XML) werden gelöscht. Läuft stündlich
+  auch für von Kollegen abgelegte Scans (Syslog-Dateien fasst er nicht an); die ältesten (nach Scan-Datum im XML) werden gelöscht. Läuft stündlich
   und nach jedem automatischen Scan.
 
 Die Seite läuft **nur per HTTP** (Port 80). HTTPS-Anfragen (Port 443) werden per `301` auf HTTP

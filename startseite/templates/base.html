@@ -13,7 +13,8 @@
   <a class="brand" href="/"><img src="/static/favicon.svg" alt="" width="22" height="22">Startseite</a>
   <nav>
     <a href="/" {% if nav == 'links' %}class="active"{% endif %}>Links</a>
-    <a href="/nmap/" {% if nav == 'nmap' %}class="active"{% endif %}>nmap-Scans</a>
+    <a href="/projekte" {% if nav == 'projects' %}class="active"{% endif %}>Projekte</a>
+    <a href="/nmap/" {% if nav == 'nmap' %}class="active"{% endif %} title="nmap-Scans und Syslog-Dateien">Scans &amp; Logs</a>
     <a href="/nmap-suche" {% if nav == 'search' %}class="active"{% endif %}>Suche</a>
   </nav>
   <div class="top-right">

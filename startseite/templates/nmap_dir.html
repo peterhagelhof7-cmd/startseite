@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}{{ crumbs[-1][0] if crumbs else "nmap-Scans" }} – Startseite{% endblock %}
+{% block title %}{{ crumbs[-1][0] if crumbs else "Scans & Logs" }} – Startseite{% endblock %}
 {% block content %}
 {% include "_crumbs.html" %}
 
 <div class="toolbar">
   <form class="searchform" action="/nmap-suche" method="get">
-    <input type="search" name="q" placeholder="In {{ 'diesem Ordner' if rel else 'allen Scans' }} suchen: Port, IP/Netz, Dienst …" aria-label="Suche">
+    <input type="search" name="q" placeholder="nmap-Scans{{ ' in diesem Ordner' if rel else '' }} durchsuchen: Port, IP/Netz, Dienst …" aria-label="Suche">
     <input type="hidden" name="scope" value="{{ rel }}">
     <button class="btn">Suchen</button>
   </form>
@@ -19,7 +19,7 @@
   <a class="dir" href="/nmap/{{ d.rel|urlencode }}/">
     <span class="dicon" aria-hidden="true">📁</span>
     <span class="dname">{{ d.name }}</span>
-    <span class="dmeta">{{ d.count }} Scan{{ '' if d.count == 1 else 's' }}{% if d.count %} · zuletzt {{ d.newest|dt('%d.%m.%Y') }}{% endif %}</span>
+    <span class="dmeta">{% if d.count or not d.logs %}{{ d.count }} Scan{{ '' if d.count == 1 else 's' }}{% endif %}{% if d.count and d.logs %} · {% endif %}{% if d.logs %}{{ d.logs }} Log{{ '' if d.logs == 1 else 's' }}{% endif %}{% if d.count or d.logs %} · zuletzt {{ d.newest|dt('%d.%m.%Y') }}{% endif %}</span>
   </a>
   {% endfor %}
 </div>
@@ -50,12 +50,32 @@
 </div>
 {% endif %}
 
-{% if not listing.dirs and not listing.files %}
+{% if listing.logs %}
+<h2 class="sect">Syslog-Dateien</h2>
+<div class="tablewrap">
+<table class="list">
+  <thead><tr><th>Datei</th><th>Geändert</th><th>Art</th><th class="num">Größe</th><th></th></tr></thead>
+  <tbody>
+  {% for f in listing.logs %}
+  <tr>
+    <td><a href="/nmap/{{ f.rel|urlencode }}">{{ f.name }}</a></td>
+    <td class="nowrap">{{ f.mtime|dt }}</td>
+    <td>{% if f.gz %}<span class="badge" title="rotierte, gepackte Datei">gz</span>{% else %}<span class="badge good" title="ungepackt – wird ggf. noch geschrieben">aktuell</span>{% endif %}</td>
+    <td class="num nowrap">{{ f.size|size }}</td>
+    <td class="nowrap"><a href="/nmap/{{ f.rel|urlencode }}?download=1" title="Datei herunterladen">⇩</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+
+{% if not listing.dirs and not listing.files and not listing.logs %}
 <div class="empty">
-  <p>Hier liegen noch keine Scans.</p>
-  <p>Ablage über die Freigabe <code>\\{{ smb_host }}\{{ smb_share }}{% if rel %}\{{ rel|replace('/', '\\') }}{% endif %}</code> – Ordner frei anlegen, nmap-Ergebnisse als XML (<code>nmap -oX datei.xml …</code>) hineinlegen.</p>
+  <p>Hier liegen noch keine Scans oder Logs.</p>
+  <p>Ablage über die Freigabe <code>\\{{ smb_host }}\{{ smb_share }}{% if rel %}\{{ rel|replace('/', '\\') }}{% endif %}</code> – Ordner frei anlegen, nmap-Ergebnisse als XML (<code>nmap -oX datei.xml …</code>) oder Syslog-Dateien (<code>*.log</code>, <code>*.log-JJJJMMTT.gz</code>) hineinlegen.</p>
 </div>
 {% elif not rel %}
-<p class="hint">Ablage: <code>\\{{ smb_host }}\{{ smb_share }}</code> – Ordner frei anlegen, Scans als XML (<code>nmap -oX …</code>).</p>
+<p class="hint">Ablage: <code>\\{{ smb_host }}\{{ smb_share }}</code> – Ordner frei anlegen, Scans als XML (<code>nmap -oX …</code>), Syslog als <code>*.log</code> / <code>*.log-JJJJMMTT.gz</code>.</p>
 {% endif %}
 {% endblock %}

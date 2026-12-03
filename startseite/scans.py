@@ -9,6 +9,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 from . import nmapxml
+from .logs import is_log
 from .nmapxml import NmapError, addr_key
 
 MAX_SIZE = 64 * 1024 * 1024   # groessere Dateien werden nicht eingelesen
@@ -109,33 +110,60 @@ class ScanRoot:
                 del self._idx[k]
 
     # ---- Ordner ----
-    def _count(self, d: Path) -> tuple[int, float]:
-        n, newest = 0, 0.0
-        for f in self.all_xml(d):
-            n += 1
-            try:
-                newest = max(newest, f.stat().st_mtime)
-            except OSError:
-                pass
-        return n, newest
+    def _count(self, d: Path) -> tuple[int, int, float]:
+        """-> (Scans, Logs, neueste Aenderung) im Ordner und darunter."""
+        n = nl = 0
+        newest = 0.0
+        for dirpath, dirnames, filenames in os.walk(d):
+            dirnames[:] = [x for x in dirnames if not x.startswith(".")]
+            for f in filenames:
+                low = f.lower()
+                if f.startswith("."):
+                    continue
+                if low.endswith(".xml"):
+                    n += 1
+                elif is_log(f):
+                    nl += 1
+                else:
+                    continue
+                try:
+                    newest = max(newest, os.stat(os.path.join(dirpath, f)).st_mtime)
+                except OSError:
+                    pass
+        return n, nl, newest
 
     def listdir(self, p: Path) -> dict:
-        dirs, files = [], []
+        dirs, files, logs = [], [], []
         with os.scandir(p) as it:
             for e in it:
                 if e.name.startswith("."):
                     continue
                 if e.is_dir(follow_symlinks=False):
-                    n, newest = self._count(Path(e.path))
-                    dirs.append({"name": e.name, "rel": self.rel(Path(e.path)), "count": n, "newest": newest})
+                    n, nl, newest = self._count(Path(e.path))
+                    dirs.append({"name": e.name, "rel": self.rel(Path(e.path)), "count": n, "logs": nl,
+                                 "newest": newest})
                 elif e.is_file(follow_symlinks=False) and e.name.lower().endswith(".xml"):
                     st = e.stat()
                     fp = Path(e.path)
                     files.append({"name": e.name, "rel": self.rel(fp), "size": st.st_size,
                                   "mtime": st.st_mtime, "idx": self.index(fp)})
+                elif e.is_file(follow_symlinks=False) and is_log(e.name):
+                    st = e.stat()
+                    logs.append({"name": e.name, "rel": self.rel(Path(e.path)), "size": st.st_size,
+                                 "mtime": st.st_mtime, "gz": e.name.lower().endswith(".gz")})
         dirs.sort(key=lambda d: natkey(d["name"]))
         files.sort(key=lambda f: f["idx"].get("start") or f["mtime"], reverse=True)
-        return {"dirs": dirs, "files": files}
+        logs.sort(key=lambda f: f["mtime"], reverse=True)
+        return {"dirs": dirs, "files": files, "logs": logs}
+
+    def log_siblings(self, p: Path) -> list[dict]:
+        """Alle Syslog-Dateien im selben Ordner, zuletzt geaenderte zuerst."""
+        out = []
+        for e in p.parent.iterdir():
+            if e.is_file() and is_log(e.name):
+                out.append({"name": e.name, "rel": self.rel(e), "mtime": e.stat().st_mtime})
+        out.sort(key=lambda s: s["mtime"], reverse=True)
+        return out
 
     def siblings(self, p: Path) -> list[dict]:
         """Alle Scans im selben Ordner, neueste zuerst."""

@@ -15,17 +15,18 @@ import time
 import zlib
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import Body, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import VERSION, scanjobs
+from . import VERSION, logs, scanjobs
 from .nmapxml import NmapError
+from .projects import STATUSES, ProjectError, Projects
 from .scans import ScanRoot, diff, same_options
 from .settings import BG_MAX, NtpClock, Settings, SettingsError
 from .store import Store, StoreError, normalize_url
@@ -84,6 +85,7 @@ def check_pw(pw: str, stored: str) -> bool:
 
 # ---------------------------------------------------------------- App
 store = Store(DATA_DIR / "startseite.db")
+projects = Projects(DATA_DIR / "startseite.db")
 scans = ScanRoot(SCAN_DIR)
 settings = Settings(DATA_DIR)
 clock = NtpClock(settings)
@@ -123,7 +125,12 @@ def f_dur(s):
     return f"{s // 3600} h {s % 3600 // 60} min"
 
 
-tpl.env.filters.update(dt=f_dt, size=f_size, dur=f_dur)
+def f_qs(d: dict) -> str:
+    """Query-String ohne leere Werte."""
+    return urlencode({k: v for k, v in d.items() if v not in ("", None, 0)})
+
+
+tpl.env.filters.update(dt=f_dt, size=f_size, dur=f_dur, qs=f_qs)
 tpl.env.globals.update(version=VERSION, smb_share=SMB_SHARE)
 
 
@@ -398,6 +405,8 @@ def page_nmap(request: Request, rel: str = "", download: int = 0):
         return render(request, "nmap_dir.html", {"nav": "nmap", "crumbs": crumbs, "rel": scans.rel(p),
                                                  "listing": scans.listdir(p),
                                                  "smb_host": request.url.hostname})
+    if logs.is_log(p.name):
+        return _log_page(request, p, crumbs, download)
     if p.suffix.lower() != ".xml":
         raise HTTPException(404, "Nicht gefunden")
     if download:
@@ -414,6 +423,35 @@ def page_nmap(request: Request, rel: str = "", download: int = 0):
         "nav": "nmap", "crumbs": crumbs, "rel": me, "name": p.name, "dir": scans.rel(p.parent),
         "scan": scan, "error": error, "siblings": [s for s in sib if s["rel"] != me and not s["error"]],
         "prev": older[0] if older else None, "size": p.stat().st_size,
+    })
+
+
+def _log_page(request: Request, p: Path, crumbs, download: int):
+    if download:
+        return FileResponse(p, media_type="application/gzip" if logs.is_gz(p) else "text/plain; charset=utf-8",
+                            filename=p.name)
+    qp = request.query_params
+    f = {"q": qp.get("q", "")[:300], "host": qp.get("host", "")[:255], "prog": qp.get("prog", "")[:100],
+         "level": qp.get("level", ""), "order": "asc" if qp.get("order") == "asc" else "desc"}
+    try:
+        limit = int(qp.get("limit", 1000))
+        before = max(0, int(qp.get("before", 0)))
+    except ValueError:
+        limit, before = 1000, 0
+    if limit not in logs.LIMITS:
+        limit = 1000
+    try:
+        res, error = logs.read(p, f["q"], f["host"], f["prog"], f["level"], before, limit), None
+    except logs.LogError as e:
+        res, error = None, str(e)
+    if res and f["order"] == "desc":
+        res["rows"].reverse()
+    st = p.stat()
+    return render(request, "log_view.html", {
+        "nav": "nmap", "crumbs": crumbs, "rel": scans.rel(p), "name": p.name, "f": f, "limit": limit,
+        "limits": logs.LIMITS, "before": before, "res": res, "error": error, "gz": logs.is_gz(p),
+        "size": st.st_size, "mtime": st.st_mtime,
+        "siblings": [s for s in scans.log_siblings(p) if s["rel"] != scans.rel(p)],
     })
 
 
@@ -446,6 +484,70 @@ def page_diff(request: Request, a: str, b: str):
     return render(request, "nmap_diff.html", {"nav": "nmap", "a": {"rel": scans.rel(pa), "name": pa.name, "idx": ia},
                                               "b": {"rel": scans.rel(pb), "name": pb.name, "idx": ib},
                                               "d": diff(ia, ib), "same_opts": same_options(ia["args"], ib["args"])})
+
+
+# ---------------------------------------------------------------- Projekttracker
+def _status_class(s: str) -> str:
+    s = s.lower()
+    if s in ("erledigt", "fertig", "abgeschlossen"):
+        return "good"
+    if s in ("abgebrochen", "storniert"):
+        return "off"
+    if s in ("wartet", "pausiert", "blockiert") or s.startswith("wartet"):
+        return "warn"
+    if s == "in arbeit":
+        return "work"
+    return ""
+
+
+tpl.env.filters.update(statuscls=_status_class)
+
+
+@app.get("/projekte", response_class=HTMLResponse)
+def page_projects(request: Request):
+    rows = projects.all()
+    def distinct(k):
+        return sorted({r[k] for r in rows if r[k]}, key=str.lower)
+    statuses = list(STATUSES) + [s for s in distinct("status") if s not in STATUSES]
+    return render(request, "projects.html", {"nav": "projects", "rows": rows, "statuses": statuses,
+                                             "kunden": distinct("kunde"), "zugewiesen": distinct("zugewiesen"),
+                                             "has_pw": bool(load_secrets().get("password"))})
+
+
+def _project_call(fn, *args):
+    try:
+        return fn(*args)
+    except ProjectError as e:
+        raise HTTPException(400, str(e)) from None
+    except KeyError:
+        raise HTTPException(404, "Eintrag gibt es nicht mehr – Seite neu laden") from None
+
+
+@app.post("/api/projects")
+def api_project_add(request: Request, body: dict = Body(...)):
+    require_editor(request)
+    return {"id": _project_call(projects.add, body)}
+
+
+@app.put("/api/projects/{pid}")
+def api_project_update(pid: int, request: Request, body: dict = Body(...)):
+    require_editor(request)
+    _project_call(projects.update, pid, body)
+    return {"ok": True}
+
+
+@app.delete("/api/projects/{pid}")
+def api_project_delete(pid: int, request: Request):
+    require_editor(request)
+    _project_call(projects.delete, pid)
+    return {"ok": True}
+
+
+@app.get("/projekte.csv")
+def projects_csv():
+    name = f"projekte-{time.strftime('%Y-%m-%d')}.csv"
+    return Response(projects.csv(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 # ---------------------------------------------------------------- Uhrzeit (NTP)

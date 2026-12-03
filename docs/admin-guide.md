@@ -26,8 +26,11 @@ Der Container braucht im Betrieb ca. 80 MB RAM; Standard sind 1 Kern, 512 MB RAM
 3. **+ Link** anlegen, per Griff ⠿ sortieren bzw. in andere Gruppen ziehen. Gruppen lassen sich auch
    untereinander in eine Spalte legen (auf die obere/untere Hälfte einer anderen Gruppe ziehen; linker/rechter
    Rand = eigene Spalte). Diese Anordnung ist der Standard für alle.
-4. Oben rechts **⚙ Einstellungen**: Hintergrundbild, Abdunkeln, NTP-Server.
-5. **Fertig** klickt man zum Abmelden (sonst endet die Sitzung nach 8 Stunden).
+4. **Projekte**: im Bearbeiten-Modus **+ Projekt** (Kunde, Projekt, zugewiesen, Datum, Status). Ändern mit ✎
+   oder Doppelklick, ⧉ legt ein neues Projekt mit demselben Kunden an. Lesen, suchen, filtern und den
+   CSV-Export dürfen alle.
+5. Oben rechts **⚙ Einstellungen**: Hintergrundbild, Abdunkeln, NTP-Server.
+6. **Fertig** klickt man zum Abmelden (sonst endet die Sitzung nach 8 Stunden).
 
 Gut zu wissen für Anwender (ohne Passwort): Sie können sich Gruppen selbst anordnen und farbig markieren
 und **eigene Links** anlegen – alles nur in ihrem Browser (Cookies), andere sehen davon nichts.
@@ -51,6 +54,24 @@ nmap -sV --script=default -oX 2026-11-23_dc.xml 192.168.10.10   # ein Host mit S
 
 Tipp: Datum vorne in den Dateinamen – dann sortieren sich die Scans sauber, und unter „Vergleichen mit“
 steht der vorherige Scan desselben Ordners schon bereit.
+
+### Syslog-Dateien ablegen
+
+In dieselbe Freigabe (beliebige Ordner, z. B. `Syslog\Kunde1\`) können Logs von rsyslog gelegt werden:
+`*.log` und die rotierten `*.log-JJJJMMTT.gz` (logrotate mit `dateext`), auch `*.log.1` / `*.log.1.gz`.
+Sie erscheinen im Ordner unter **Syslog-Dateien** und öffnen sich im Viewer (Suche, Host/Programm/Stufe,
+neueste oben, „live“ für die aktuelle Datei). Die Datei muss für alle lesbar sein – über die SMB-Freigabe
+abgelegte Dateien sind das automatisch. Andere Dateien (z. B. `messages` ohne `.log`) werden nicht angezeigt;
+dann in der rsyslog-/logrotate-Konfiguration auf `.log` enden lassen.
+
+Empfohlenes Zeilenformat ist das rsyslog-Standardformat mit Jahr (`RSYSLOG_FileFormat`, ISO-Zeit); beim
+traditionellen Format (`Dec  3 10:15:02`) fehlt das Jahr in der Anzeige. Wer die Stufe sicher sehen will,
+lässt rsyslog `<PRI>` an den Zeilenanfang schreiben, z. B.:
+
+```
+template(name="mitpri" type="string"
+         string="<%PRI%>%TIMESTAMP:::date-rfc3339% %HOSTNAME% %syslogtag%%msg:::sp-if-no-1st-sp%%msg:::drop-last-lf%\n")
+```
 
 ### Automatische Scans und Aufräumen
 
@@ -95,12 +116,12 @@ Wichtig sind nur zwei Verzeichnisse im Container:
 
 | Pfad | Inhalt |
 |------|--------|
-| `/var/lib/startseite/` | Links und Gruppen (SQLite), Einstellungen, Hintergrundbild, Passwort-Hash |
-| `/srv/nmap/` | die Scans |
+| `/var/lib/startseite/` | Links, Gruppen und Projekte (SQLite), Einstellungen, Hintergrundbild, Passwort-Hash |
+| `/srv/nmap/` | die Scans und Syslog-Dateien |
 
 Am einfachsten den ganzen Container per Proxmox-Backup (vzdump) sichern. Zusätzlich lassen sich die
 gemeinsamen Links im Bearbeiten-Modus über **Export** als JSON-Datei sichern und mit **Import**
-wieder einspielen. Die **eigenen Links** der Anwender liegen nur in deren Browsern – sichern können
+wieder einspielen; die Projekte lassen sich unter **Projekte → CSV-Export** als Tabelle sichern. Die **eigenen Links** der Anwender liegen nur in deren Browsern – sichern können
 sie die selbst mit ⇩ in ihrer Gruppe „Eigene Links“.
 
 ## 7. Fehlersuche
@@ -113,6 +134,9 @@ sie die selbst mit ⇩ in ihrer Gruppe „Eigene Links“.
 | Uhrzeit gelb | NTP-Server nicht erreichbar (UDP 123) → in den Einstellungen einen erreichbaren Server eintragen |
 | Windows: Freigabe „nicht gefunden“ | Gast-Zugriff blockiert → mit Benutzer `scan` anmelden |
 | Scan wird nicht angezeigt / Fehler | Datei muss nmap-XML sein (`-oX`); abgebrochene Scans werden als „unvollständig“ gezeigt |
+| Syslog-Datei fehlt in der Liste | Name muss auf `.log` enden bzw. `.log…gz` sein (z. B. `fw.log-20261201.gz`) |
+| Syslog: „Keine Leserechte“ | Datei wurde nicht über die Freigabe abgelegt → `chmod o+r` bzw. rsyslog `$FileCreateMode 0644` |
+| Syslog: Hinweis „nur die ersten/letzten 256 MB“ | Datei zu groß – rsyslog/logrotate öfter rotieren lassen |
 | Automatischer Scan mit Fehler | Meldung steht in der Liste; Details: `journalctl -u startseite-scan -n 50` |
 | Seite reagiert nicht | `systemctl status startseite nginx` und `journalctl -u startseite -n 50` |
 

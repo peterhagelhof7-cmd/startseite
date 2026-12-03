@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} – Syslog{% endblock %}
+{% block content %}
+{% include "_crumbs.html" %}
+
+<div class="scanhead">
+  <h1>{{ name }}</h1>
+  <div class="head-actions">
+    {% if siblings %}
+    <label class="cmpform">Andere Datei
+      <select id="log-jump" aria-label="Andere Syslog-Datei öffnen">
+        <option value="">– {{ siblings|length }} weitere in diesem Ordner –</option>
+        {% for s in siblings %}<option value="/nmap/{{ s.rel|urlencode }}">{{ s.name }} ({{ s.mtime|dt }})</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <a class="btn" href="/nmap/{{ rel|urlencode }}?download=1">Herunterladen</a>
+  </div>
+</div>
+
+<div class="facts">
+  <div><span>Geändert</span><b>{{ mtime|dt('%d.%m.%Y %H:%M:%S') }}</b></div>
+  <div><span>Größe</span><b>{{ size|size }}{% if gz %} <small>(gz)</small>{% endif %}</b></div>
+  {% if res %}<div><span>Zeilen</span><b>{{ "{:,}".format(res.total).replace(",", ".") }}</b></div>
+  <div><span>passend</span><b>{{ "{:,}".format(res.matched).replace(",", ".") }}</b></div>{% endif %}
+</div>
+
+<form id="logform" class="logfilter" method="get" action="/nmap/{{ rel|urlencode }}">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Suchen: Wörter (alle), -wort schließt aus, &quot;mehrere Wörter&quot;" aria-label="Suche" autocomplete="off">
+  <select name="host" aria-label="Host">
+    <option value="">alle Hosts</option>
+    {% if res %}{% for h in res.hosts %}<option {% if h == f.host %}selected{% endif %}>{{ h }}</option>{% endfor %}{% endif %}
+    {% if f.host and (not res or f.host not in res.hosts) %}<option selected>{{ f.host }}</option>{% endif %}
+  </select>
+  <select name="prog" aria-label="Programm">
+    <option value="">alle Programme</option>
+    {% if res %}{% for x in res.progs %}<option {% if x == f.prog %}selected{% endif %}>{{ x }}</option>{% endfor %}{% endif %}
+    {% if f.prog and (not res or f.prog not in res.progs) %}<option selected>{{ f.prog }}</option>{% endif %}
+  </select>
+  <select name="level" aria-label="Stufe" title="Stufe – aus &lt;PRI&gt; oder an Stichworten erkannt (error, failed, warning …)">
+    <option value="">alle Stufen</option>
+    <option value="errwarn" {% if f.level == 'errwarn' %}selected{% endif %}>Fehler + Warnungen</option>
+    <option value="err" {% if f.level == 'err' %}selected{% endif %}>nur Fehler</option>
+    <option value="warn" {% if f.level == 'warn' %}selected{% endif %}>nur Warnungen</option>
+  </select>
+  <select name="limit" aria-label="Anzahl Zeilen">
+    {% for n in limits %}<option value="{{ n }}" {% if n == limit %}selected{% endif %}>{{ n }} Zeilen</option>{% endfor %}
+  </select>
+  <select name="order" aria-label="Reihenfolge">
+    <option value="desc" {% if f.order == 'desc' %}selected{% endif %}>neueste oben</option>
+    <option value="asc" {% if f.order == 'asc' %}selected{% endif %}>älteste oben</option>
+  </select>
+  <button class="btn primary">Anzeigen</button>
+  {% if f.q or f.host or f.prog or f.level %}<a class="btn" href="/nmap/{{ rel|urlencode }}">Filter zurücksetzen</a>{% endif %}
+  {% if not gz %}<label class="chk" title="Alle 10 Sekunden neu laden (nur ohne Blättern)"><input type="checkbox" id="live" {% if before %}disabled{% endif %}> live</label>{% endif %}
+</form>
+
+{% if error %}
+<div class="alert bad"><strong>Datei kann nicht angezeigt werden:</strong> {{ error }}</div>
+{% else %}
+{% if res.note %}<div class="alert warn">{{ res.note }}</div>{% endif %}
+
+{% macro olderlink() %}{% if res.older %}<a class="btn" href="?{{ {'q': f.q, 'host': f.host, 'prog': f.prog, 'level': f.level, 'limit': limit, 'order': f.order, 'before': res.first}|qs }}">Ältere Zeilen ({{ "{:,}".format(res.older).replace(",", ".") }} weitere)</a>{% endif %}{% endmacro %}
+<p class="hint logpager">
+  {% if res.rows %}Zeige {{ res.rows|length }} von {{ "{:,}".format(res.matched).replace(",", ".") }} passenden Zeilen{% if before %} vor Zeile {{ before }}{% endif %}.{% else %}Keine passenden Zeilen{% if before %} vor Zeile {{ before }}{% endif %}.{% endif %}
+  {% if before %}<a class="btn" href="?{{ {'q': f.q, 'host': f.host, 'prog': f.prog, 'level': f.level, 'limit': limit, 'order': f.order}|qs }}">Zu den neuesten</a>{% endif %}
+  {% if f.order == 'asc' %}{{ olderlink() }}{% endif %}
+</p>
+
+{% if res.rows %}
+<div class="tablewrap">
+<table class="list logs" id="logtable">
+  <thead><tr><th class="num">Zeile</th><th>Zeit</th><th>Host</th><th>Programm</th><th>Meldung</th></tr></thead>
+  <tbody>
+  {% for r in res.rows %}
+  <tr class="lv-{{ r.level or 'none' }}">
+    <td class="num muted ln">{{ r.n }}</td>
+    <td class="nowrap mono">{{ r.time }}</td>
+    <td class="nowrap"><a href="?{{ {'host': r.host, 'limit': limit, 'order': f.order}|qs }}" title="nur diesen Host">{{ r.host }}</a></td>
+    <td class="nowrap">{% if r.prog %}<a href="?{{ {'prog': r.prog, 'host': f.host, 'limit': limit, 'order': f.order}|qs }}" title="nur dieses Programm">{{ r.prog }}</a>{% endif %}</td>
+    <td class="msg mono">{{ r.msg }}{% if r.cut %} <span class="badge" title="Zeile gekürzt angezeigt – vollständig in der heruntergeladenen Datei">…gekürzt</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% if f.order == 'desc' %}<p class="logpager">{{ olderlink() }}</p>{% endif %}
+<p class="hint">Stufe: rot = Fehler, gelb = Warnung – erkannt an &lt;PRI&gt; (falls die rsyslog-Vorlage sie schreibt), sonst an Stichworten wie error, failed, denied, warning, timeout.</p>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}<script src="/static/logs.js?v={{ version }}"></script>{% endblock %}
