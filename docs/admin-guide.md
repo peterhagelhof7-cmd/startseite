@@ -30,6 +30,9 @@ Der Container braucht im Betrieb ca. 80 MB RAM; Standard sind 1 Kern, 512 MB RAM
    oder Doppelklick, ⧉ legt ein neues Projekt mit demselben Kunden an. Lesen, suchen, filtern und den
    CSV-Export dürfen alle.
 5. Oben rechts **⚙ Einstellungen**: Hintergrundbild, Abdunkeln, NTP-Server.
+   **Kraftstoffpreise** (optional): Key von <https://onboarding.tankerkoenig.de> eintragen, Koordinaten und Radius
+   angeben, **Tankstellen suchen**, bis zu 10 anhaken, Sorten wählen, **Speichern**. Der Key bleibt auf dem Server
+   und wird nicht mehr angezeigt. Zum Ausprobieren gibt es bei Tankerkönig einen Demo-Key (keine verlässlichen Preise).
 6. **Fertig** klickt man zum Abmelden (sonst endet die Sitzung nach 8 Stunden).
 
 Gut zu wissen für Anwender (ohne Passwort): Sie können sich Gruppen selbst anordnen und farbig markieren
@@ -133,6 +136,8 @@ sie die selbst mit ⇩ in ihrer Gruppe „Eigene Links“.
 | Zertifikat passt nach Umbenennen/neuer IP nicht | `rm /etc/startseite/tls/* && systemctl restart nginx` – wird neu erzeugt |
 | „Alle öffnen“ öffnet nur einen Tab | Browser erlaubt pro Klick nur einen – einmalig Pop-ups für die Seite erlauben (Symbol in der Adressleiste) |
 | Uhrzeit gelb | NTP-Server nicht erreichbar (UDP 123) → in den Einstellungen einen erreichbaren Server eintragen |
+| Kraftstoffpreise gelb | Letzter Abruf fehlgeschlagen, angezeigt wird der alte Stand; Klick auf die Preise zeigt den Grund. Nächster Versuch nach 5 Minuten. Der Container braucht HTTPS ins Internet (creativecommons.tankerkoenig.de) |
+| Kraftstoffpreise: „Key existiert nicht oder ist deaktiviert“ | Key prüfen; bei gesperrtem Key Tankerkönig anschreiben, keinen zweiten beantragen |
 | Windows: Freigabe „nicht gefunden“ | Gast-Zugriff blockiert → mit Benutzer `scan` anmelden |
 | Scan wird nicht angezeigt / Fehler | Datei muss nmap-XML sein (`-oX`); abgebrochene Scans werden als „unvollständig“ gezeigt |
 | Syslog-Datei fehlt in der Liste | Name muss auf `.log` enden bzw. `.log…gz` sein (z. B. `fw.log-20261201.gz`) |

@@ -29,7 +29,7 @@ done
 echo "== Pakete"
 apt-get -q update >/dev/null
 apt-get -y -q install --no-install-recommends python3 python3-fastapi python3-uvicorn python3-jinja2 \
-    python3-itsdangerous python3-defusedxml nginx samba openssl curl nmap iproute2 >/dev/null
+    python3-itsdangerous python3-defusedxml nginx samba openssl ca-certificates curl nmap iproute2 >/dev/null
 
 echo "== Benutzer und Verzeichnisse"
 id startseite >/dev/null 2>&1 || useradd --system --home-dir /var/lib/startseite --shell /usr/sbin/nologin startseite

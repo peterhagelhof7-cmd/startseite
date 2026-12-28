@@ -24,7 +24,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import VERSION, logs, scanjobs
+from . import VERSION, fuel, logs, scanjobs
 from .nmapxml import NmapError
 from .projects import STATUSES, ProjectError, Projects
 from .scans import ScanRoot, diff, same_options
@@ -89,6 +89,7 @@ projects = Projects(DATA_DIR / "startseite.db")
 scans = ScanRoot(SCAN_DIR)
 settings = Settings(DATA_DIR)
 clock = NtpClock(settings)
+fuel_prices = fuel.FuelPrices()
 
 @asynccontextmanager
 async def lifespan(_app):
@@ -137,6 +138,7 @@ tpl.env.globals.update(version=VERSION, smb_share=SMB_SHARE)
 def render(request: Request, name: str, ctx: dict, status: int = 200):
     ctx.setdefault("editing", is_editor(request))
     ctx.setdefault("site", settings.get())
+    ctx.setdefault("fuel_on", bool(ctx["site"]["fuel_stations"] and load_secrets().get("fuel_key")))
     return tpl.TemplateResponse(request, name, ctx, status_code=status)
 
 
@@ -600,7 +602,10 @@ def page_settings(request: Request):
     return render(request, "settings.html", {"nav": "settings", "ntp": clock.state, "bg_max_mb": BG_MAX // 1048576,
                                              "has_pw": bool(load_secrets().get("password")),
                                              "scan": scan_state(), "profiles": scanjobs.PROFILES,
-                                             "intervals": scanjobs.INTERVALS})
+                                             "intervals": scanjobs.INTERVALS, "fuel_types": fuel.TYPES,
+                                             "fuel_max": fuel.MAX_STATIONS, "fuel_radius_max": fuel.MAX_RADIUS,
+                                             "fuel_has_key": bool(load_secrets().get("fuel_key")),
+                                             "fuel_demo": str(load_secrets().get("fuel_key") or "").startswith(fuel.DEMO_PREFIX)})
 
 
 @app.get("/api/scanstate")
@@ -674,6 +679,59 @@ def api_settings(request: Request, body: dict = Body(...)):
     if d["ntp_server"] != old:
         clock.sync_once()                             # gleich pruefen, damit die Seite das Ergebnis zeigt
     return {"ok": True, "ntp": clock.state}
+
+
+# ---------------------------------------------------------------- Kraftstoffpreise (Tankerkoenig)
+@app.get("/api/fuel")
+def api_fuel():
+    d, key = settings.get(), load_secrets().get("fuel_key")
+    if not key or not d["fuel_stations"]:
+        raise HTTPException(404, "Kraftstoffpreise sind nicht eingerichtet")
+    return JSONResponse(fuel_prices.get(key, d["fuel_stations"], d["fuel_types"]), headers={"Cache-Control": "no-store"})
+
+
+def _fuel_call(fn, *args):
+    try:
+        return fn(*args)
+    except fuel.FuelError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@app.post("/api/fuel/search")
+def api_fuel_search(request: Request, body: dict = Body(...)):
+    """Umkreissuche; ein neu eingegebener Key wird gespeichert, wenn die Suche damit klappt."""
+    require_editor(request)
+    new = str(body.get("key") or "").strip()
+    key = _fuel_call(fuel.valid_key, new) if new else load_secrets().get("fuel_key")
+    if not key:
+        raise HTTPException(400, "Zuerst den API-Key eintragen")
+    lat, lng = _fuel_call(fuel.parse_coords, body.get("loc"))
+    radius = _fuel_call(fuel.parse_radius, body.get("radius"))
+    found = _fuel_call(fuel.search, key, lat, lng, radius)
+    if new:
+        save_secrets(load_secrets() | {"fuel_key": key})
+    settings.set_fuel(fuel_loc=f"{lat}, {lng}", fuel_radius=radius)
+    return {"stations": found}
+
+
+@app.put("/api/fuel/settings")
+def api_fuel_settings(request: Request, body: dict = Body(...)):
+    require_editor(request)
+    types = _fuel_call(fuel.valid_types, body.get("types"))
+    stations = _fuel_call(fuel.valid_stations, body.get("stations"))
+    settings.set_fuel(fuel_types=types, fuel_stations=stations)
+    return {"ok": True}
+
+
+@app.delete("/api/fuel/settings")
+def api_fuel_delete(request: Request):
+    """Key und Auswahl entfernen; danach ist die Anzeige weg."""
+    require_editor(request)
+    d = load_secrets()
+    if d.pop("fuel_key", None):
+        save_secrets(d)
+    settings.set_fuel(fuel_stations=[])
+    return {"ok": True}
 
 
 @app.put("/api/background")

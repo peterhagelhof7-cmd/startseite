@@ -173,6 +173,69 @@
     } catch (x) { err.textContent = x.message; err.hidden = false; }
   });
 
+  // ---- Kraftstoffpreise
+  const fs = $("#fuel-search"), ff = $("#fuel-form");
+  if (fs && ff) {
+    const err = $("#fuel-err"), list = $("#fuel-list"), max = +ff.dataset.max;
+    const chosen = new Map(JSON.parse(ff.dataset.stations).map((s) => [s.id, s]));
+    const fail = (x) => { err.textContent = x.message; err.hidden = false; };
+    const eur = (v) => (v ? v.toFixed(3).replace(".", ",") : "–");
+
+    function draw(found) {
+      // ausgewaehlte zuerst, damit sie auch ausserhalb des Suchradius sichtbar bleiben
+      const rows = [...chosen.values()].map((s) => found.find((f) => f.id === s.id) || s)
+        .concat(found.filter((f) => !chosen.has(f.id)));
+      list.replaceChildren();
+      if (!rows.length) list.textContent = "Noch keine Tankstellen – oben Key und Ort eintragen und suchen.";
+      for (const s of rows) {
+        const l = document.createElement("label"), c = document.createElement("input");
+        const b = document.createElement("b"), t = document.createElement("span");
+        c.type = "checkbox";
+        c.checked = chosen.has(s.id);
+        c.addEventListener("change", () => {
+          if (!c.checked) chosen.delete(s.id);
+          else if (chosen.size >= max) { c.checked = false; toast(`Höchstens ${max} Tankstellen`, true); }
+          else chosen.set(s.id, { id: s.id, name: s.name, addr: s.addr });
+        });
+        b.textContent = s.name;
+        t.className = "small muted";
+        t.textContent = s.addr + (s.dist === undefined ? "" :
+          ` · ${String(s.dist).replace(".", ",")} km · E10 ${eur(s.e10)} · E5 ${eur(s.e5)} · Diesel ${eur(s.diesel)}${s.open ? "" : " · geschlossen"}`);
+        l.append(c, b, t);
+        list.append(l);
+      }
+    }
+    draw([]);
+    fs.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      err.hidden = true;
+      const b = $("button", fs);
+      b.disabled = true;
+      try {
+        const d = await api("POST", "/api/fuel/search", { key: fs.key.value, loc: fs.loc.value, radius: +fs.radius.value });
+        fs.key.value = "";
+        fs.key.required = false;
+        draw(d.stations);
+        toast(`${d.stations.length} Tankstellen gefunden`);
+      } catch (x) { fail(x); }
+      finally { b.disabled = false; }
+    });
+    ff.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      err.hidden = true;
+      try {
+        await api("PUT", "/api/fuel/settings", {
+          types: [...ff.querySelectorAll("input[name=types]:checked")].map((c) => c.value), stations: [...chosen.values()],
+        });
+        location.reload();
+      } catch (x) { fail(x); }
+    });
+    const del = $("#fuel-remove");
+    if (del) del.addEventListener("click", async () => {
+      try { await api("DELETE", "/api/fuel/settings"); location.reload(); } catch (x) { fail(x); }
+    });
+  }
+
   // ---- NTP
   const nf = $("#ntp-form");
   if (nf) nf.addEventListener("submit", async (e) => {

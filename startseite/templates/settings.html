@@ -62,6 +62,33 @@
     auch wenn die Uhr des eigenen PCs falsch geht (die Abweichung steht im Tooltip der Uhr).</p>
 </section>
 
+<section class="card" id="fuel-card">
+  <h2>Kraftstoffpreise</h2>
+  <p class="small muted">Zeigt in der Mitte der Kopfleiste die günstigste offene Tankstelle je Sorte, neu alle 10 Minuten. Die Preise
+    kommen von <a href="https://creativecommons.tankerkoenig.de" target="_blank" rel="noopener noreferrer">Tankerkönig</a>;
+    dafür braucht jede Installation einen eigenen, kostenlosen
+    <a href="https://onboarding.tankerkoenig.de" target="_blank" rel="noopener noreferrer">API-Key</a>.</p>
+  <form id="fuel-search">
+    <label class="field">API-Key {% if fuel_has_key %}<small>({{ 'Demo-Key' if fuel_demo else 'eigener Key' }} gespeichert, leer lassen = behalten)</small>{% endif %}
+      <input type="password" name="key" autocomplete="off" spellcheck="false" placeholder="{{ '••••••••' if fuel_has_key else 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' }}" {% if not fuel_has_key %}required{% endif %}></label>
+    <div class="row">
+      <label class="field grow">Koordinaten <small>(Breite, Länge – z. B. aus einem Kartendienst kopieren)</small>
+        <input name="loc" value="{{ site.fuel_loc }}" required spellcheck="false" autocomplete="off" placeholder="52.5210, 13.4380"></label>
+      <label class="field">Radius (km) <input type="number" name="radius" min="1" max="{{ fuel_radius_max }}" value="{{ site.fuel_radius }}" required></label>
+      <button class="btn">Tankstellen suchen</button>
+    </div>
+  </form>
+  <form id="fuel-form" data-max="{{ fuel_max }}" data-stations='{{ site.fuel_stations|tojson }}'>
+    <div class="fuel-list" id="fuel-list"></div>
+    <p>{% for k, label in fuel_types.items() %}<label class="chk"><input type="checkbox" name="types" value="{{ k }}" {% if k in site.fuel_types %}checked{% endif %}> {{ label }}</label> {% endfor %}</p>
+    <div class="row">
+      <button class="btn primary">Speichern</button>
+      {% if fuel_has_key %}<button class="btn" type="button" id="fuel-remove">Key und Auswahl entfernen</button>{% endif %}
+    </div>
+  </form>
+  <p class="err" id="fuel-err" hidden></p>
+</section>
+
 <section class="card wide" id="scans">
   <h2>Automatische Scans</h2>
   <p class="small muted">Die startseite scannt selbst in festen Abständen und legt die Ergebnisse in der Freigabe ab.

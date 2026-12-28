@@ -48,6 +48,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/peterhagelhof7-cmd/start
 
 **Oberfläche & Betrieb**
 - **Datum und Uhrzeit per NTP** in der Kopfleiste – unabhängig von der Uhr des eigenen PCs
+- **Kraftstoffpreise** in der Kopfleiste (optional): günstigste offene Tankstelle je Sorte, alle 10 Minuten neu – mit eigenem Tankerkönig-Key
 - **Hintergrundbild** per Upload in den Einstellungen, mit Abdunkeln; Hell/Dunkel nach System
 - **Geführte Installation** auf Proxmox VE (Netzwerk, Hostname, Passwörter, Updates)
 - **Automatische Updates**: startseite aus GitHub-Releases, Debian-Sicherheitsupdates
@@ -77,6 +78,12 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/peterhagelhof7-cmd/start
   Abweichung des PCs. Ist der NTP-Server nicht erreichbar, wird die Zeit gelb und die Server-Uhr gilt.
 - **Einstellungen** (⚙ oben rechts, nur mit Bearbeiten-Passwort): Hintergrundbild hochladen
   (JPG/PNG/WebP, max. 15 MB, gilt für alle Seiten) oder entfernen, Abdunkeln 0–80 %, NTP-Server.
+- **Kraftstoffpreise** (optional) in der Mitte der Kopfleiste: günstigste offene Tankstelle je Sorte (E10, E5,
+  Diesel wählbar), Klick zeigt alle ausgewählten (höchstens 10). Quelle ist
+  [Tankerkönig](https://www.tankerkoenig.de) mit Daten der Markttransparenzstelle für Kraftstoffe (CC BY 4.0).
+  Jede Installation braucht einen eigenen kostenlosen [API-Key](https://onboarding.tankerkoenig.de); ohne Key ist
+  die Anzeige aus. Offene Seiten holen die Preise alle 10 Minuten; der Server fragt für alle Besucher nur einmal ab,
+  und nur solange jemand die Seite offen hat.
 - **Eigene Anordnung**: Jeder kann sich die Gruppen ohne Anmeldung am Griff ⠿ selbst anordnen.
   Die Reihenfolge wird im Cookie `startseite_layout` gespeichert (10 Jahre, nur dieser Browser);
   „Standard-Anordnung“ verwirft sie. Neu angelegte Gruppen erscheinen hinten. Im Bearbeiten-Modus
@@ -159,14 +166,15 @@ Browser ──http:80──▶ nginx ──▶ startseite (Python/FastAPI, 127.0
                                                             ├─ /var/lib/startseite  (SQLite: Links/Gruppen, Einstellungen)
 Kollegen ──SMB 445──▶ smbd ──▶ /srv/nmap  ◀── nur lesend ───┤
                                        NTP-Server ◀─UDP 123─┘  (Uhrzeit, alle 15 min)
+                                      Tankerkönig ◀─HTTPS──┘  (Kraftstoffpreise, optional)
 ```
 
 | Pfad | Inhalt |
 |------|--------|
 | `/opt/startseite` | Programm |
 | `/var/lib/startseite/startseite.db` | Links und Gruppen |
-| `/var/lib/startseite/secrets.json` | Passwort-Hash (scrypt), Sitzungsschlüssel |
-| `/var/lib/startseite/settings.json` | Einstellungen (NTP-Server, Hintergrundbild, Abdunkeln) |
+| `/var/lib/startseite/secrets.json` | Passwort-Hash (scrypt), Sitzungsschlüssel, Tankerkönig-Key |
+| `/var/lib/startseite/settings.json` | Einstellungen (NTP-Server, Hintergrundbild, Abdunkeln, Tankstellen) |
 | `/var/lib/startseite/background-*.jpg/png/webp` | Hintergrundbild |
 | `/srv/nmap` | SMB-Freigabe `nmap` mit den Scans |
 | `/etc/startseite/tls/` | selbstsigniertes Zertifikat für die 443-Umleitung |

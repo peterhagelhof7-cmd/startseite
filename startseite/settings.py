@@ -10,7 +10,6 @@ import struct
 import threading
 import time
 from pathlib import Path
-
 DEFAULTS = {
     "ntp_server": "de.pool.ntp.org",
     "bg_file": "",        # Dateiname im Datenverzeichnis, leer = kein Hintergrundbild
@@ -18,6 +17,10 @@ DEFAULTS = {
     "bg_dim": 25,         # Abdunkeln in Prozent (0-80)
     "scan_jobs": [],      # automatische nmap-Scans (siehe scanjobs.validate_job)
     "housekeep_max": 0,   # hoechstens so viele Scans je Ordner, 0 = aus
+    "fuel_loc": "",       # Kraftstoffpreise: Suchort "Breite, Laenge"
+    "fuel_radius": 5,     # km
+    "fuel_types": ["e10", "diesel"],
+    "fuel_stations": [],  # ausgewaehlte Tankstellen {id, name, addr}, leer = keine Anzeige
 }
 BG_MAX = 15 * 1024 * 1024
 BG_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
@@ -89,6 +92,14 @@ class Settings:
         with self.lock:
             d = self.get()
             d["housekeep_max"] = n
+            self._save(d)
+            return d
+
+    # ---- Kraftstoffpreise (der API-Key steht in secrets.json) ----
+    def set_fuel(self, **kw) -> dict:
+        with self.lock:
+            d = self.get()
+            d.update({k: v for k, v in kw.items() if k.startswith("fuel_") and k in DEFAULTS})
             self._save(d)
             return d
 

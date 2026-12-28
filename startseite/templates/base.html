@@ -9,7 +9,8 @@
 </head>
 <body class="{% if editing %}editing {% endif %}{% if site.bg_file %}has-bg {% endif %}{% block bodyclass %}{% endblock %}"
   {% if site.bg_file %}style="--bg-image: url('/hintergrund?v={{ site.bg_ver }}'); --bg-dim: {{ site.bg_dim / 100 }}"{% endif %}>
-<header class="top">
+<header class="top{% if fuel_on %} has-fuel{% endif %}">
+  <div class="top-left">
   <a class="brand" href="/"><img src="/static/favicon.svg" alt="" width="22" height="22">Startseite</a>
   <nav>
     <a href="/" {% if nav == 'links' %}class="active"{% endif %}>Links</a>
@@ -17,6 +18,13 @@
     <a href="/nmap/" {% if nav == 'nmap' %}class="active"{% endif %} title="nmap-Scans und Syslog-Dateien">Scans &amp; Logs</a>
     <a href="/nmap-suche" {% if nav == 'search' %}class="active"{% endif %}>Suche</a>
   </nav>
+  </div>
+  {% if fuel_on %}
+  <div id="fuel" class="fuel">
+    <button class="fuel-btn" type="button" aria-expanded="false" title="Kraftstoffpreise werden geladen …"><span class="muted small">Kraftstoffpreise …</span></button>
+    <div class="fuel-pop" hidden></div>
+  </div>
+  {% endif %}
   <div class="top-right">
     <span id="clock" class="clock" title="Uhrzeit wird geladen …"><span class="cdate"></span> <b class="ctime">--:--:--</b></span>
     {% block topright %}{% endblock %}
@@ -30,9 +38,11 @@
   <a href="https://github.com/peterhagelhof7-cmd/startseite/releases/tag/v{{ version }}" target="_blank" rel="noopener noreferrer" title="Änderungen dieser Version">startseite {{ version }}</a>
   · <a href="https://github.com/peterhagelhof7-cmd/startseite" target="_blank" rel="noopener noreferrer" title="Quellcode, Anleitung und Updates auf GitHub">GitHub</a>
   · <a href="https://github.com/peterhagelhof7-cmd/startseite/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" title="GNU General Public License v3.0">Lizenz: GPL-3.0</a>
+  {% if fuel_on %}· Kraftstoffpreise: <a href="https://www.tankerkoenig.de" target="_blank" rel="noopener noreferrer" title="Daten der Markttransparenzstelle für Kraftstoffe, Lizenz CC BY 4.0">Tankerkönig</a> (CC BY 4.0){% endif %}
 </footer>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="/static/clock.js?v={{ version }}"></script>
-{% block scripts %}{% endblock %}
+{% if fuel_on %}<script src="/static/fuel.js?v={{ version }}"></script>
+{% endif %}{% block scripts %}{% endblock %}
 </body>
 </html>
